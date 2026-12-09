@@ -164,6 +164,55 @@ Hoy la base tiene **una sola puerta**: el servidor del prototipo, con la clave s
 - **`pedidos`**: solo el servidor la lee y la cambia. Desde la pantalla, cualquiera puede crear un pedido o marcar un mensaje como enviado.
 - **`aprobaciones`**: solo el servidor la lee y la escribe. Desde la pantalla, cualquiera puede aprobar o rechazar, pero siempre queda a nombre de Sandra (U-01), porque todavía no hay login. Un pedido solo acepta una aprobación.
 
+## Usuarios, roles y permisos
+
+Esta es la propuesta de quién podrá hacer qué cuando exista el login. Todavía no está construida. La idea de fondo: **cada persona entra con su propia cuenta y solo ve o cambia lo que necesita para su trabajo.** Lo que no sale de BRIEF.md está marcado «sin regla escrita».
+
+### Los roles
+
+| Rol | Quién es hoy | Qué hace en la operación |
+|---|---|---|
+| **admin** | Sin regla escrita: el brief no dice quién es. | Crea cuentas y les asigna su rol. **No aprueba ni rechaza pedidos ni toca clientes**, aunque maneje los permisos de todos. |
+| **cartera** | Sandra Beltrán | Revisa la bandeja, aprueba o rechaza pedidos de hasta COP 20 millones, confirma si un cliente tiene cartera vencida y le escribe a quien debe aprobar. |
+| **operaciones** | Marcela Ríos | Aprueba o rechaza pedidos de hasta COP 20 millones, igual que Sandra, «la que esté». |
+| **gerencia** | Andrés Molina | Aprueba o rechaza los pedidos de más de COP 20 millones y los que tienen una excepción (se pasa del cupo, cartera vencida o sin plazo). |
+| **vendedor** | Vendedor asignado | Toma el pedido del cliente y lo registra. Es a quien se le pide el dato que falta. |
+
+### La matriz
+
+Se empezó con todo en «nada» y se abrió solo lo necesario. **Nadie borra**: ni pedidos, ni clientes, ni aprobaciones.
+
+| Rol | `usuarios` | `clientes` | `pedidos` | `aprobaciones` |
+|---|---|---|---|---|
+| **admin** | ver · crear · cambiar | nada | nada | nada |
+| **cartera** | ver (solo nombre y rol) | ver · cambiar (solo «cartera vencida») | ver · cambiar (solo «mensaje enviado») | ver · crear (hasta 20 M, sin excepción) |
+| **operaciones** | ver (solo nombre y rol) | ver | ver | ver · crear (hasta 20 M, sin excepción) |
+| **gerencia** | ver (solo nombre y rol) | ver | ver | ver · crear (más de 20 M o con excepción) |
+| **vendedor** | nada | ver · crear (cliente nuevo: sin regla escrita) | ver · crear (ver solo sus pedidos: sin regla escrita) | ver (solo de sus pedidos: sin regla escrita) |
+
+Por qué está así:
+- **Nadie puede «cambiar» una aprobación.** Una decisión se toma una vez y queda como registro. Si hay que corregirla: sin regla escrita.
+- **Cupo, plazo y NIT no los cambia nadie desde el prototipo.** El brief deja por fuera los cambios de cupo y dice que ningún sistema cambia un cupo. Quién los corrige en el maestro de clientes: sin regla escrita.
+- **El vendedor no ve la tabla `usuarios`.** No la necesita para registrar un pedido.
+- Para que el vendedor vea «solo sus pedidos», la tabla `pedidos` necesita guardar quién es el vendedor asignado, y hoy no lo guarda (ver «Lo que falta»).
+
+### Las acciones delicadas
+
+Son las que mueven plata (dar crédito) o no se pueden deshacer.
+
+| Acción | Quién puede | Límite | Dónde queda el registro |
+|---|---|---|---|
+| **Aprobar un pedido** | cartera u operaciones | Hasta COP 20 millones (20 exactos es «hasta») y sin excepciones. | `aprobaciones`: qué pedido, quién (`usuario_id`) y cuándo (`fecha`, la pone la base). |
+| | gerencia | Más de COP 20 millones, o cualquier monto con excepción. Si gerencia también puede aprobar los pequeños: sin regla escrita. | Igual, en `aprobaciones`. |
+| **Rechazar un pedido** | Los mismos, con los mismos límites. | Con qué criterio se rechaza: sin regla escrita. Qué pasa después: sin regla escrita. | Igual, en `aprobaciones`. |
+| **Confirmar cartera vencida** | Solo cartera (Sandra). | Ninguno. Afecta a todos los pedidos del cliente y lo manda a gerencia. | ⚠️ **Hoy no queda registro.** Solo cambia el valor en `clientes`. Falta guardar quién lo cambió y cuándo. |
+| **Dar o quitar un rol** | Solo admin. | Nadie se da permisos a sí mismo. | ⚠️ **Hoy no queda registro.** Falta guardar quién cambió el rol de quién y cuándo. |
+| **Cambiar cupo, plazo o NIT** | Sin regla escrita. | Sin regla escrita. | No aplica: el prototipo no lo permite. |
+
+Dos reglas que salen del brief y la base debe cuidar aunque la pantalla falle:
+- **Aprobar solo lo hace una persona.** Ningún sistema aprueba, rechaza ni cambia un cupo.
+- **Sandra no puede aprobar por Andrés.** Un pedido de gerencia solo lo decide gerencia.
+
 ## Antes de usar datos reales
 
 El prototipo sirve para datos de ejemplo. Para usar datos reales de Ferremax faltan tres cosas:
