@@ -7,7 +7,7 @@ import { completar } from "@/lib/tablas"
 
 import { DetallePedido } from "./detalle-pedido"
 
-/** Busca el pedido en las tablas (en memoria) y lo cruza con su cliente y su aprobación. */
+/** Busca el pedido en las tablas (que vienen de la base) y lo cruza con su cliente y su aprobación. */
 export function DetallePorId({ id, Titulo }: { id: string; Titulo?: "h1" | "h2" }) {
   const tablas = useTablas()
   const pedido = tablas.pedidos.find((p) => p.id === id)
@@ -18,7 +18,7 @@ export function DetallePorId({ id, Titulo }: { id: string; Titulo?: "h1" | "h2" 
     <div className="space-y-2 text-sm">
       <p className="text-base font-semibold">No encontramos el pedido {id}.</p>
       <p className="text-muted-foreground">
-        Si lo creaste con «Agregar pedido», se borró al recargar la página: el prototipo no tiene base de datos.
+        No está en la base de datos. Revisa el número: los pedidos que creas con «Agregar pedido» empiezan por E-.
       </p>
       <Link href="/" className="underline underline-offset-4">
         Volver al tablero

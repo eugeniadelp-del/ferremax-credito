@@ -12,12 +12,13 @@ import { PointerActivationConstraints } from "@dnd-kit/dom"
 import { GripVertical } from "lucide-react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useOptimistic, useRef, useState, useTransition } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { decidir } from "@/lib/acciones"
 import { millones } from "@/lib/formato"
-import { acciones, useTablas } from "@/lib/memoria"
+import { useTablas } from "@/lib/memoria"
 import { puedeMover, sePuedeArrastrar } from "@/lib/movimientos"
 import {
   armarTablero,
@@ -31,7 +32,7 @@ import {
   type Filtro,
   type Tarjeta,
 } from "@/lib/tablero"
-import { pedidosCompletos, SEDES } from "@/lib/tablas"
+import { pedidosCompletos, SEDES, USUARIO_ACTUAL, type Decision, type Tablas } from "@/lib/tablas"
 import { cn } from "@/lib/utils"
 
 import { Avatar, Avatares, Chip, EtiquetaEstado, Leyenda, Pendiente, QuienDecide } from "./marcas"
@@ -61,18 +62,55 @@ export function TableroSegunUrl() {
 
 type Aviso = { tipo: "ok" | "no"; texto: string }
 
+/** Decisiones que se están guardando: la tarjeta ya se ve en su columna nueva mientras la base confirma. */
+type Guardando = Record<string, Decision>
+
+function conGuardando(tablas: Tablas, guardando: Guardando): Tablas {
+  const ids = Object.keys(guardando).filter((id) => !tablas.aprobaciones.some((a) => a.pedidoId === id))
+  if (ids.length === 0) return tablas
+  return {
+    ...tablas,
+    aprobaciones: [
+      ...tablas.aprobaciones,
+      ...ids.map((id) => ({ id: `guardando-${id}`, pedidoId: id, usuarioId: USUARIO_ACTUAL, decision: guardando[id], fecha: "" })),
+    ],
+  }
+}
+
 export function Tablero({ filtro, creado = null }: { filtro: Filtro; creado?: string | null }) {
   const router = useRouter()
   const tablas = useTablas()
-  const pedidos = pedidosCompletos(tablas)
+  const [guardando, ponerGuardando] = useOptimistic<Guardando, { id: string; decision: Decision }>(
+    {},
+    (actual, nuevo) => ({ ...actual, [nuevo.id]: nuevo.decision }),
+  )
+  const [, startTransition] = useTransition()
+  const pedidos = pedidosCompletos(conGuardando(tablas, guardando))
   const { tablero, conteo, siguiente, todas } = armarTablero(pedidos, filtro)
   const creados = pedidos.filter((p) => p.origen === "prototipo").length
-  const decidir = acciones.decidir
   const porId = new Map(todas.map((t) => [t.pedido.id, t]))
 
   const [aviso, setAviso] = useState<Aviso | null>(null)
   const [porRechazar, setPorRechazar] = useState<Tarjeta | null>(null)
   const ultimoArrastre = useRef(0)
+
+  /** Guarda la decisión en la base. La tarjeta se queda en la columna nueva con «Guardando…» hasta que la base responde. */
+  function guardar(t: Tarjeta, decision: Decision) {
+    const id = t.pedido.id
+    startTransition(async () => {
+      ponerGuardando({ id, decision })
+      const r = await decidir(id, decision)
+      if (r.ok) {
+        setAviso({
+          tipo: "ok",
+          texto: decision === "aprobado" ? `✓ ${id} aprobado. Entró a la cola de ${t.pedido.sede}.` : `✕ ${id} rechazado.`,
+        })
+      } else {
+        // La base dijo que no: la tarjeta vuelve sola a su columna y se explica por qué.
+        setAviso({ tipo: "no", texto: `${id}: ${r.mensaje}` })
+      }
+    })
+  }
 
   useEffect(() => {
     if (!aviso) return
@@ -130,6 +168,7 @@ export function Tablero({ filtro, creado = null }: { filtro: Filtro; creado?: st
           const { source, target } = evento.operation
           const t = source ? porId.get(String(source.id)) : undefined
           if (!t || !target) return
+          if (t.pedido.id in guardando) return
           const destino = target.id as ColumnaId
           if (destino === t.columna) return
 
@@ -139,8 +178,7 @@ export function Tablero({ filtro, creado = null }: { filtro: Filtro; creado?: st
           } else if (m.decision === "rechazado") {
             setPorRechazar(t)
           } else {
-            decidir(t.pedido.id, "aprobado")
-            setAviso({ tipo: "ok", texto: `✓ ${t.pedido.id} aprobado. Entró a la cola de ${t.pedido.sede}.` })
+            guardar(t, "aprobado")
           }
         }}
       >
@@ -155,6 +193,7 @@ export function Tablero({ filtro, creado = null }: { filtro: Filtro; creado?: st
                 filtrado={filtro !== "todos" && (col.id === "falta-dato" || col.id === "aprobar")}
                 acabaDeArrastrar={() => Date.now() - ultimoArrastre.current < 400}
                 destacado={creado}
+                guardando={guardando}
               />
             ))}
           </div>
@@ -165,9 +204,8 @@ export function Tablero({ filtro, creado = null }: { filtro: Filtro; creado?: st
         tarjeta={porRechazar}
         onCancelar={() => setPorRechazar(null)}
         onConfirmar={(t) => {
-          decidir(t.pedido.id, "rechazado")
           setPorRechazar(null)
-          setAviso({ tipo: "ok", texto: `✕ ${t.pedido.id} rechazado.` })
+          guardar(t, "rechazado")
         }}
       />
 
@@ -256,6 +294,7 @@ function ColumnaTablero({
   filtrado,
   acabaDeArrastrar,
   destacado,
+  guardando,
 }: {
   columna: Columna
   tarjetas: Tarjeta[]
@@ -263,6 +302,7 @@ function ColumnaTablero({
   filtrado: boolean
   acabaDeArrastrar: () => boolean
   destacado: string | null
+  guardando: Guardando
 }) {
   const { ref, isDropTarget } = useDroppable({ id: columna.id })
   const { source } = useDragOperation()
@@ -322,14 +362,26 @@ function ColumnaTablero({
                 Cola de {sede} <span className="font-mono font-normal">({lista.length})</span>
               </p>
               {lista.map((t) => (
-                <TarjetaPedido key={t.pedido.id} tarjeta={t} acabaDeArrastrar={acabaDeArrastrar} destacada={t.pedido.id === destacado} />
+                <TarjetaPedido
+                  key={t.pedido.id}
+                  tarjeta={t}
+                  acabaDeArrastrar={acabaDeArrastrar}
+                  destacada={t.pedido.id === destacado}
+                  guardando={t.pedido.id in guardando}
+                />
               ))}
             </div>
           )
         })
       ) : (
         tarjetas.map((t) => (
-          <TarjetaPedido key={t.pedido.id} tarjeta={t} acabaDeArrastrar={acabaDeArrastrar} destacada={t.pedido.id === destacado} />
+          <TarjetaPedido
+            key={t.pedido.id}
+            tarjeta={t}
+            acabaDeArrastrar={acabaDeArrastrar}
+            destacada={t.pedido.id === destacado}
+            guardando={t.pedido.id in guardando}
+          />
         ))
       )}
     </section>
@@ -342,13 +394,16 @@ function TarjetaPedido({
   tarjeta,
   acabaDeArrastrar,
   destacada = false,
+  guardando = false,
 }: {
   tarjeta: Tarjeta
   acabaDeArrastrar: () => boolean
   destacada?: boolean
+  guardando?: boolean
 }) {
   const { pedido, estado, motivos, accion, columna, responsable } = tarjeta
-  const arrastrable = sePuedeArrastrar(tarjeta)
+  // Mientras la base confirma, la tarjeta no se puede volver a arrastrar.
+  const arrastrable = sePuedeArrastrar(tarjeta) && !guardando
   const { ref, isDragging } = useDraggable({ id: pedido.id, disabled: !arrastrable })
   const enCurso = responsable !== null
   const leToca = responsable ? RESPONSABLES[responsable] : null
@@ -363,6 +418,7 @@ function TarjetaPedido({
         scroll={false}
         draggable={false}
         data-pedido={pedido.id}
+        aria-busy={guardando || undefined}
         onClick={(e) => {
           // Al terminar de arrastrar, el navegador dispara un clic: no abrir el modal.
           if (acabaDeArrastrar()) e.preventDefault()
@@ -382,7 +438,13 @@ function TarjetaPedido({
             <span className="font-mono text-sm font-semibold">{pedido.id}</span>
             {pedido.origen === "prototipo" && <span className="ml-1 rounded-[4px] bg-foreground px-1 text-[10px] font-medium text-background">Nuevo</span>}
           </span>
-          <EtiquetaEstado estado={estado} corto />
+          {guardando ? (
+            <span role="status" className="animate-pulse rounded-[4px] border px-1.5 py-0.5 text-[11px] font-medium">
+              Guardando…
+            </span>
+          ) : (
+            <EtiquetaEstado estado={estado} corto />
+          )}
         </div>
 
         <div>

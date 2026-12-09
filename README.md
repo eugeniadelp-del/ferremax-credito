@@ -2,7 +2,7 @@
 
 Un tablero para aprobar pedidos a crédito. Muestra quién tiene que aprobar cada pedido, en qué paso va y por qué.
 
-**Es un prototipo.** No tiene base de datos. Puedes mover tarjetas, aprobar, rechazar y crear pedidos, pero **si recargas la página, todo vuelve al inicio**. Es a propósito.
+**Es un prototipo con base de datos.** Los datos son de ejemplo y viven en Supabase. Puedes mover tarjetas, aprobar, rechazar y crear pedidos, y **lo que cambias se queda guardado aunque recargues la página**.
 
 ## Cómo tenerlo en tu computador
 
@@ -51,6 +51,8 @@ npm run dev
 
 Abre <http://localhost:3000>. `npm install` solo se hace la primera vez.
 
+Para que lea y guarde datos, necesita el archivo `.env.local` con las claves de tu proyecto de Supabase (ver «La base de datos», más abajo).
+
 ### 4. Guarda tus cambios en tu GitHub
 
 Cuando cambies algo y quieras guardarlo:
@@ -79,34 +81,42 @@ Se sube a tu copia, no al original.
 clientes 1 ──< pedidos 1 ──o aprobaciones >── 1 usuarios
 ```
 
-| Tabla | Qué guarda | Archivo |
+| Tabla | Qué guarda | Forma de una fila (tipo) |
 |---|---|---|
 | `usuarios` | Quién decide: Sandra, Marcela, Andrés. | [src/lib/tablas/usuarios.ts](src/lib/tablas/usuarios.ts) |
 | `clientes` | Cupo, plazo, NIT, cartera vencida. Un cliente, una fila. | [src/lib/tablas/clientes.ts](src/lib/tablas/clientes.ts) |
 | `pedidos` | Cada pedido, con `clienteId` para saber de quién es. | [src/lib/tablas/pedidos.ts](src/lib/tablas/pedidos.ts) |
 | `aprobaciones` | Quién aprobó o rechazó qué pedido, y cuándo. Empieza vacía. | [src/lib/tablas/aprobaciones.ts](src/lib/tablas/aprobaciones.ts) |
 
-Todos los datos son inventados.
+Los datos viven en Supabase. Todos son inventados. Los campos y sus candados están explicados en [DATOS.md](DATOS.md).
 
 ## Dónde está cada cosa
 
 ```
 src/
   lib/
-    tablas/        ← las 4 tablas, con datos de ejemplo
-    memoria.ts     ← donde viven los cambios mientras la página está abierta
-    datos.ts       ← lo que el servidor lee para armar las páginas
+    tablas/        ← la forma de cada tabla (los datos están en la base)
+    supabase.ts    ← la conexión con la base (solo en el servidor)
+    traducir.ts    ← traduce los nombres de la base (cliente_id) a los del código (clienteId)
+    datos.ts       ← lo que el servidor lee de la base para armar las páginas (con caché)
+    acciones.ts    ← lo que una persona cambia: aprobar, rechazar, cartera, mensaje, crear pedido
+    memoria.ts     ← entrega a las pantallas las tablas que llegaron de la base
     reglas.ts      ← las reglas del brief (quién aprueba, qué falta)
     tablero.ts     ← en qué columna cae cada pedido
   app/             ← las páginas: /, /datos, /reglas, /pedido/[id], /pedido/nuevo
   components/      ← lo que se ve
+supabase/
+  migrations/      ← el SQL que crea las tablas en Supabase
 ```
 
-## Cuando llegue la base de datos
+## La base de datos
 
-Solo cambian dos archivos:
+El prototipo guarda todo en Supabase. Lo que muevas se queda aunque recargues.
 
-- `src/lib/memoria.ts`: cada acción (aprobar, crear pedido…) escribe en la base de datos en vez de en la memoria.
-- `src/lib/datos.ts`: lee de la base de datos en vez de los archivos de ejemplo.
+- **Leer:** `src/lib/datos.ts` lee las 4 tablas y las guarda en caché con la etiqueta `tablas`.
+- **Escribir:** cada acción de `src/lib/acciones.ts` (aprobar, rechazar, cambiar la cartera, marcar el mensaje, crear pedido) es una Server Action: corre en el servidor, revisa las reglas, escribe en la base y limpia la caché para que el dato nuevo se vea enseguida.
+- **La base pone** los números nuevos (E-013, C-013, A-001…) y la fecha de cada decisión, y no deja decidir dos veces el mismo pedido.
+- **Las claves** van en `.env.local` (`SUPABASE_URL` y `SUPABASE_SECRET_KEY`), que no se sube a GitHub. Solo el servidor las usa: el navegador nunca habla directo con la base.
+- **Las tablas** se crean con [supabase/migrations/001_primeras_tablas.sql](supabase/migrations/001_primeras_tablas.sql), pegándolo en Supabase → SQL Editor → Run.
 
-Las tablas ya tienen la forma que tendrán en la base de datos. Las pantallas y las reglas no cambian. Ahí, lo que muevas se queda aunque recargues.
+Las pantallas y las reglas no cambiaron.

@@ -1,5 +1,5 @@
 // Las 4 tablas del prototipo, a la vista: dónde vive cada dato y cómo se conectan.
-// Próxima sesión: estas mismas tablas pasan a una base de datos.
+// Las tablas viven en la base de datos (Supabase).
 
 import type { Metadata } from "next"
 

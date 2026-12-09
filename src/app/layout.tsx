@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist_Mono, Schibsted_Grotesk } from "next/font/google";
+import { ProveedorTablas } from "@/components/proveedor-tablas";
 import { Encabezado } from "@/components/tablero/encabezado";
 import "./globals.css";
 
@@ -19,7 +20,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Tablero de crédito · Ferremax (prototipo)",
-  description: "Prototipo con datos de ejemplo de la bandeja de aprobación de crédito de Ferremax",
+  description: "Prototipo con base de datos y datos de ejemplo de la bandeja de aprobación de crédito de Ferremax",
 };
 
 export default function RootLayout({ children, modal }: LayoutProps<"/">) {
@@ -30,8 +31,10 @@ export default function RootLayout({ children, modal }: LayoutProps<"/">) {
     >
       <body className="min-h-full flex flex-col">
         <Encabezado />
-        <main className="flex-1">{children}</main>
-        {modal}
+        <ProveedorTablas>
+          <main className="flex-1">{children}</main>
+          {modal}
+        </ProveedorTablas>
       </body>
     </html>
   );

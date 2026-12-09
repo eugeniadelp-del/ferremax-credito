@@ -1,7 +1,7 @@
 // Formulario «Agregar pedido». Lógica pura, sin React.
 // Un pedido nuevo es una fila en «pedidos». Si el cliente no existe, también es una fila en «clientes».
 
-import type { FilasNuevas } from "./memoria"
+import type { FilasNuevas } from "./tablas"
 import type { Cliente, Sede } from "./tablas"
 
 /** Lo que la persona escribe. Los números van como texto para aceptar «12,5». */
@@ -99,7 +99,8 @@ export function construir(b: Borrador): { filas: FilasNuevas | null; errores: Er
   if (horas < 0) errores.horasEsperando = "No puede ser negativo."
   if (clienteNuevo) {
     if (!b.cliente.trim()) errores.cliente = "Escribe el nombre del cliente."
-    if (b.tieneCupo && (cupo === null || cupo < 0)) errores.cupo = "Escribe el cupo o marca «No tiene cupo»."
+    // La base exige un cupo mayor que cero (o vacío = «No tiene cupo»).
+    if (b.tieneCupo && (cupo === null || cupo <= 0)) errores.cupo = "Escribe un cupo mayor que cero o marca «No tiene cupo»."
     if (abiertos < 0) errores.abiertosFuera = "No puede ser negativo."
     if (b.tienePlazo && (plazo === null || plazo <= 0)) errores.plazoDias = "Escribe los días o marca «Sin plazo»."
   }
